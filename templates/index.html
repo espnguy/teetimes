@@ -41,7 +41,7 @@
   /* ── Layout ── */
   .container { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
+  @media (max-width: 599px) { .grid-2 { grid-template-columns: 1fr; } }
 
   /* ── Cards ── */
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
@@ -147,7 +147,7 @@
   .form-row-2 > * { min-width: 0; }
 
   /* ── Phone ── */
-  @media (max-width: 640px) {
+  @media (max-width: 599px) {
     header { padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
     header h1 { font-size: 1.15rem; }
     .container { padding: 16px 12px calc(16px + env(safe-area-inset-bottom)); }
@@ -156,7 +156,7 @@
     /* On a phone, what you check most comes first: your watches, then the
        add form; setup-type sections drop to the bottom. */
     .container { display: flex; flex-direction: column; gap: 16px; }
-    .container > * { margin: 0 !important; }
+    .container > *, .pane > * { margin: 0 !important; }
     .sec-jobs     { order: 1; }
     .sec-add      { order: 2; }
     .sec-discover { order: 3; }
@@ -180,6 +180,56 @@
     .empty-state { padding: 20px 12px; }
     #toast { left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); text-align: center; }
   }
+
+  /* ── Pane wrappers ── only take part in layout on a foldable's inner screen */
+  .pane { display: contents; }
+
+  /* ── Foldable inner screen (iPhone Duo and similar, ~600–1000px) ──
+     Two panes side by side, each scrolling on its own: your watches and
+     saved courses on the left, the add form and setup on the right. */
+  @media (min-width: 600px) and (max-width: 1000px) {
+    body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    header { flex: none;
+             padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+                      12px max(16px, env(safe-area-inset-left)); }
+    header h1 { font-size: 1.2rem; }
+    .container { flex: 1; min-height: 0; max-width: none; width: 100%;
+                 display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px;
+                 padding: 16px max(16px, env(safe-area-inset-right))
+                          0 max(16px, env(safe-area-inset-left)); }
+    .pane { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto;
+            -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+            padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .pane > * { margin: 0 !important; flex: none; }
+    .pane-list { grid-column: 1; grid-row: 1; }
+    .pane-main { grid-column: 2; grid-row: 1; }
+    /* right pane: the form you came to use first, setup below it */
+    .pane-main .grid-2 { display: contents; }
+    .sec-addform  { order: 1; }
+    .sec-discover { order: 2; }
+    .sec-settings { order: 3; }
+    .sec-howto    { order: 4; }
+    .card { padding: 16px; }
+
+    /* every control at least 44×44 */
+    input, select, input[type=date], input[type=time] { font-size: 16px; min-height: 44px; padding: 10px 12px; }
+    .btn { min-height: 44px; min-width: 44px; justify-content: center; }
+    .btn-sm { padding: 8px 14px; font-size: .85rem; }
+    .settings-toggle { display: inline-flex; align-items: center; min-height: 44px; }
+    #snipeMode { width: 22px !important; height: 22px; }
+    label:has(#snipeMode) { min-height: 44px; }
+    .settings-section a, #discoverResults a:not(.btn) { display: inline-flex; align-items: center; min-height: 44px; }
+    .time-slot { min-height: 44px; }
+    #addBtn { width: 100%; }
+
+    .discover-row { flex-wrap: wrap !important; }
+    .discover-field { flex: 1 1 110px !important; min-width: 0; }
+    .job-header { flex-direction: column; }
+    .job-actions { flex-wrap: wrap; width: 100%; }
+    .job-meta { overflow-wrap: anywhere; }
+    .modal-actions { flex-wrap: wrap; }
+    #toast { right: max(24px, env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); }
+  }
 </style>
 </head>
 <body>
@@ -191,6 +241,8 @@
 </header>
 
 <div class="container">
+
+  <div class="pane pane-main">
 
   <!-- Settings -->
   <div class="card sec-settings" style="margin-bottom:20px">
@@ -300,7 +352,7 @@
   <div class="grid-2 sec-add">
 
     <!-- Add Job Form -->
-    <div class="card">
+    <div class="card sec-addform">
       <h2>📅 Add Tee Time Watch</h2>
 
       <!-- Saved Courses Dropdown -->
@@ -416,6 +468,12 @@
       </div>
     </div>
   </div>
+  </div><!-- /pane-main -->
+
+  <!-- On a foldable's inner screen this is the left pane; elsewhere the
+       pane wrappers are display:contents and change nothing. -->
+  <div class="pane pane-list">
+
 
   <!-- Jobs List -->
   <div class="card sec-jobs" style="margin-top:20px">
@@ -512,6 +570,8 @@
       {% endif %}
     </div>
   </div>
+
+  </div><!-- /pane-list -->
 
 </div>
 

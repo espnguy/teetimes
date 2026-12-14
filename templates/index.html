@@ -985,6 +985,10 @@ async function refreshJobs() {
   } catch(e) { console.error(e); }
 }
 
+// The server-rendered cards are only a first paint: they have no parked/released
+// panel. Swap in the full JS render straight away rather than after 30s, so a
+// tap on the Pushover link lands on a page with the Release button on it.
+refreshJobs();
 // Auto-refresh every 30 seconds
 setInterval(refreshJobs, 30000);
 

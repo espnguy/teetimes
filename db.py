@@ -349,23 +349,21 @@ def append_job_log(job_id: str, entry: str, max_logs: int = 100):
     try:
         with get_conn() as conn:
             with conn.cursor() as cur:
+                # Keep the newest max_logs entries, oldest first. The aggregate
+                # must carry its own ORDER BY: aggregating the DESC-limited
+                # subquery as-is flipped the whole array on every append.
                 cur.execute("""
                     UPDATE jobs
                     SET logs = (
-                        SELECT jsonb_agg(e)
+                        SELECT jsonb_agg(e ORDER BY n)
                         FROM (
-                            SELECT e
-                            FROM (
-                                SELECT e, row_number() OVER () AS rn
-                                FROM (
-                                    SELECT e FROM jsonb_array_elements(logs) AS e
-                                    UNION ALL
-                                    SELECT %s::jsonb
-                                ) all_entries(e)
-                            ) numbered
-                            ORDER BY rn DESC
+                            SELECT e, n
+                            FROM jsonb_array_elements(
+                                COALESCE(logs, '[]'::jsonb) || jsonb_build_array(%s::jsonb)
+                            ) WITH ORDINALITY AS t(e, n)
+                            ORDER BY n DESC
                             LIMIT %s
-                        ) recent(e)
+                        ) recent
                     )
                     WHERE id = %s
                 """, (json.dumps(entry), max_logs, job_id))

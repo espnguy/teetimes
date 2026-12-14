@@ -83,8 +83,7 @@ def notify_times_available(
     Send a tee time alert with a direct link to the booking page.
 
     `urgent` marks a sheet that just opened at its release moment, where the
-    good times will be gone in under a minute — so the alert escalates to
-    Pushover's emergency priority and keeps nagging until acknowledged.
+    good times will be gone in under a minute — it changes the wording only.
     """
     date      = job.get("target_date", "?")
     time_from = job.get("time_from", "?")
@@ -114,8 +113,8 @@ def notify_times_available(
 
     if parked:
         title = f"🅿️ PARKED {_fmt_time(parked.get('time'))} — {pretty_date}"
-        footer = ("Held for you for 5 min. Open the dashboard, get to the "
-                  "booking page, then hit Release and grab it.")
+        footer = ("Held for you for 5 min — hidden from the booking page until "
+                  "you release it. Open the dashboard and hit Release & book.")
     elif urgent:
         title = f"🔥 SHEET OPEN — {count} time{'s' if count > 1 else ''} {pretty_date}"
         footer = "⚠️ Just released — book NOW, these go in under a minute."
@@ -151,7 +150,10 @@ def notify_times_available(
         url_title=("Open dashboard →" if parked else
                    ("Book now →" if urgent else "Open booking page →")),
         url=(dashboard_url or booking_url) if parked else booking_url,
-        priority=2 if (urgent or parked) else 1,
+        # One alert, high priority (cuts through quiet hours). Not emergency:
+        # that re-alerts every 30s for 5 min until acknowledged in the app,
+        # which reads as the notification firing over and over.
+        priority=1,
     )
 
 

@@ -23,9 +23,13 @@ S.TICK = 0.1
 calls = {"hold": 0, "release": 0, "refresh": 0}
 notified = []
 
+SHEET = {"hidden": False}   # True while our own hold hides the slot
+
 class FakeClient:
     def prewarm(self, course_id): pass
     def fetch_tee_times(self, **kw):
+        if SHEET["hidden"]:
+            return []
         return [{"time": "2026-08-30 07:12", "green_fee": 60.4, "available_spots": 4,
                  "course_id": 19536, "schedule_id": 1832, "teesheet_side_id": 1465,
                  "booking_class_id": 12800}]
@@ -71,6 +75,17 @@ span = (datetime.fromisoformat(h["expires_at"]) - datetime.fromisoformat(h["held
 assert span == S.HOLD_SECONDS == 300, f"expiry should be ForeUp's {S.HOLD_SECONDS}s, got {span}"
 print(f"expiry window = {span:.0f}s (ForeUp's own limit)")
 
+sch.stop(); time.sleep(0.3)
+
+# While parked, our own hold hides the slot. That must not reset the alert
+# state, or the next sighting would re-park and re-alert.
+SHEET["hidden"] = True
+STATE["notification_sent"] = True
+sch._poll_job("p1")
+assert STATE["notification_sent"] is True, "hidden-by-our-hold must not reset the alert"
+assert STATE["status"] == "available", f"status flipped to {STATE['status']}"
+print("parked slot hidden from sheet: alert state kept")
+
 # Release hands it back.
 out = sch.release_hold("p1")
 assert out["released"] is True and calls["release"] == 1
@@ -81,5 +96,14 @@ sch.release_hold("p1")
 assert calls["release"] == 1, "second release should be a no-op"
 print("second release is a no-op")
 
-sch.stop(); time.sleep(0.3)
+# Even if the alert state got reset, a slot that reappears right after you
+# released it must not be parked out from under you again.
+SHEET["hidden"] = False
+STATE["notification_sent"] = False
+holds_before = calls["hold"]
+sch._poll_job("p1")
+assert calls["hold"] == holds_before, "re-parked a slot the user just released"
+assert notified[-1] is None, "re-alert after release must not claim it is parked"
+print("released slot reappearing is not re-parked")
+
 print("\nPASS")

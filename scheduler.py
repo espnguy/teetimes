@@ -32,6 +32,9 @@ SNIPE_WINDOW_SECONDS = 120    # give up this long after the release
 # stays inside it, so a slot is never off the sheet longer than a human sitting
 # in checkout would hold it.
 PARK_ENABLED = os.environ.get("PARK_HOLDS", "true").lower() == "true"
+# After you hit Release, a slot that reappears is yours to grab: don't re-park
+# it out from under you for this long.
+RELEASE_GRACE = 10 * 60
 
 
 
@@ -347,6 +350,26 @@ class TeeTimeScheduler:
             self._log(job_id, f"🔓 Park attempt failed: {e}")
         return None
 
+    @staticmethod
+    def _hold_state(job: dict) -> str | None:
+        """
+        "active"   — parked, not released, ForeUp's 5 min timer still running
+        "released" — you hit Release within the last RELEASE_GRACE seconds
+        None       — no hold worth respecting
+        """
+        h = job.get("hold_result") or {}
+        if not h.get("reservation_id"):
+            return None
+        now = datetime.now(timezone.utc)
+        try:
+            if h.get("released"):
+                at = datetime.fromisoformat(h.get("released_at") or "")
+                return "released" if (now - at).total_seconds() < RELEASE_GRACE else None
+            exp = datetime.fromisoformat(h.get("expires_at") or "")
+            return "active" if now < exp else None
+        except ValueError:
+            return None
+
     def release_hold(self, job_id: str) -> dict:
         """
         Hand a parked slot back so you can book it.
@@ -441,6 +464,8 @@ class TeeTimeScheduler:
                 "available_times": times,
             })
 
+            hold = self._hold_state(job)
+
             if times:
                 already_notified = job.get("notification_sent", False)
                 db.update_job_fields(job_id, {
@@ -455,7 +480,10 @@ class TeeTimeScheduler:
                     # A cancellation that pops up mid-week is the same race as a
                     # 6am release, just quieter — park it so it is still there
                     # when you reach a browser.
-                    parked = self._park(job, times, client)
+                    # ...unless you just released one: that slot is yours to
+                    # grab now, and re-parking it would hide it from you again.
+                    parked = (None if hold == "released"
+                              else self._park(job, times, client))
                     sent = notify_times_available(
                         user_token=cfg.get("pushover_user_token", ""),
                         app_token=cfg.get("pushover_app_token", ""),
@@ -469,6 +497,11 @@ class TeeTimeScheduler:
                         self._log(job_id, "📲 Pushover notification sent with booking link!")
                     else:
                         self._log(job_id, "⚠️ Pushover not configured.")
+            elif hold == "active":
+                # Our own hold is what hides the slot. That is not "gone": keep
+                # the alert state, or the next sighting re-parks and re-alerts.
+                self._log(job_id, f"🅿️ [{now_str}] Slot parked for you — "
+                                  f"hidden from the sheet until you Release{via}.")
             else:
                 if job["status"] == "available":
                     db.update_job_fields(job_id, {

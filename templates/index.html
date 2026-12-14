@@ -1002,7 +1002,7 @@ function renderParked(job) {
         🏁 <b>Released ${escHtml(h.time || '')}</b> — it is back on the sheet. Book it now.
         <div style="margin-top:8px">
           <a class="btn btn-confirm btn-sm" target="_blank" rel="noopener"
-             href="https://foreupsoftware.com/index.php/booking/${job.course_id}#/teetimes">
+             href="${foreupBookingUrl(job)}">
              🏌️ Booking page →</a>
         </div>
       </div>`;
@@ -1026,29 +1026,51 @@ function renderParked(job) {
         ${left !== null ? `· ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} left` : ''}
       </div>
       <div style="margin-bottom:8px">
-        Nobody else can take it. <b>Open the booking page first</b>, then hit Release —
-        the slot reappears instantly and you click it. You cannot book it from here:
-        the hold belongs to the server's session, not your browser.
+        Nobody else can see or take it — including you, on the booking page, until
+        you release it. Be ready to book, then hit Release: it puts the slot back and
+        opens a fresh booking page on ${escHtml(job.target_date)} with it showing.
       </div>
-      <a class="btn btn-outline btn-sm" target="_blank" rel="noopener"
-         href="https://foreupsoftware.com/index.php/booking/${job.course_id}#/teetimes">
-         1. Open booking page</a>
       <button class="btn btn-confirm btn-sm" onclick="releaseHold('${job.id}')">
-        2. Release &amp; grab</button>
+        Release &amp; book →</button>
     </div>`;
 }
 
+// Parked and still held: the slot is hidden from every booking page until
+// Release, so a plain "Book" link would only show a sheet without it.
+function isParkedNow(job) {
+  const h = job.hold_result;
+  return !!(h && h.reservation_id && !h.released && h.expires_at
+            && new Date(h.expires_at) > Date.now());
+}
+
+function foreupBookingUrl(job) {
+  return `https://foreupsoftware.com/index.php/booking/${job.course_id}`
+       + `?date=${encodeURIComponent(job.target_date)}&players=${job.players}#/teetimes`;
+}
+
 async function releaseHold(jobId) {
-  if (!confirm('Release now?\n\nThe tee time goes back on the sheet immediately and '
-             + 'anyone can take it. Only do this with the booking page already open.')) return;
+  if (!confirm('Release and book now?\n\nThe tee time goes back on the sheet '
+             + 'immediately and anyone can take it.')) return;
+  // Open the tab now, inside the tap: phones block a window opened after the
+  // network round trip. It is pointed at the booking page once the release
+  // lands, so the sheet loads with the slot back on it.
+  const tab = window.open('', '_blank');
   try {
     const res  = await fetch(`/api/jobs/${jobId}/release_hold`, { method: 'POST' });
     const data = await res.json();
-    if (data.error) { toast('Release failed: ' + data.error, 'error'); return; }
+    if (data.error) {
+      if (tab) tab.close();
+      toast('Release failed: ' + data.error, 'error');
+      return;
+    }
     toast('Released — GO BOOK IT', 'success');
-    if (data.booking_url) window.open(data.booking_url, '_blank', 'noopener');
+    if (data.booking_url) {
+      if (tab) { tab.opener = null; tab.location.href = data.booking_url; }
+      else window.location.href = data.booking_url;
+    }
     refreshJobs();
   } catch(e) {
+    if (tab) tab.close();
     toast('Release failed: ' + e.message, 'error');
   }
 }
@@ -1094,7 +1116,7 @@ function renderJob(job) {
           </div>` : ''}
       </div>
       <div class="job-actions">
-        ${job.status === 'available' ?
+        ${job.status === 'available' && !isParkedNow(job) ?
           (job.platform === 'teeitup' || job.platform === 'golfnow'
             ? `<a class="btn btn-confirm btn-sm" href="https://book.teeitup.golf/tee-times?facilityId=${job.course_id}" target="_blank">🏌️ Book on GolfNow →</a>`
             : job.platform === 'purposegolf'
